@@ -1,0 +1,168 @@
+SetGridsize(400, 400, 1)
+SetCellsize(1000e-9/400, 1000e-9/400, 1000e-9/500)
+
+EdgeSmooth = 8
+
+//=================================================Geometry Begin============================================================
+
+
+//                                       ---------------Upper Geometry--------------------
+
+
+r_b := 402.04e-9      //Ractangle_Base
+r_h := 98.16e-9       //Ractangle_Hight
+t_b := 409.565e-9     //Trapisium_Base (base of the ractangle that is to be rotatted to make the one half of the triangle of the trapisium
+t_h := r_h            //Trapisium_Hight
+rctngl := rect(r_b, r_h)
+
+p_iniu := t_b/2       //p_initial_upper (p,q) is the intitial position of the corner of the longer ractangle
+q_iniu := t_h/2       //q_initial_upper
+r := sqrt(pow(p_iniu, 2) + pow(q_iniu, 2))   //Radial distance of the corner
+tht_iniu := atan2(q_iniu, p_iniu)            //Theta_initial_upper (r, theta) is the polar co-ordinate of the corner
+
+tht_fnlu := tht_iniu - 11*pi/180             //theta_final_upper
+p_fnlu := r*cos(tht_fnlu)                     //p_final_upper
+q_fnlu := r*sin(tht_fnlu)                    //q_final_upper
+trngl_u := rect(t_b, t_h).RotZ(-11*pi/180).transl(-(p_fnlu - r_b/2), (r_h/2 - q_fnlu), 0)       //Triangle_upper
+
+
+
+//                                      --------------Lower Geometry-----------------
+
+
+
+p_inil := t_b/2                              //p_initial_lower
+q_inil := -t_h/2                             //q_initial_lower
+//r := sqrt(pow(p_iniu, 2) + pow(q_iniu, 2))
+tht_inil := atan2(q_inil, p_inil)            //Theta_initial_lower
+
+tht_fnll := tht_inil + 11*pi/180             //Theta_final_lower
+p_fnll := r*cos(tht_fnll)                    //p_final_lower
+q_fnll := r*sin(tht_fnll)
+
+trngl_l := rect(t_b, t_h).RotZ(11*pi/180).transl(-(p_fnll - r_b/2), -(q_fnll-(-r_h/2)), 0)
+
+
+trpsm := rctngl.add(trngl_u).add(trngl_l).transl(-298.98e-9, 0, 0)
+
+
+
+crcle := circle(100e-9).transl(-107.5e-9, 0, 0)
+
+//geom_r := trpsm.add(crcle).inverse()
+geom_r := trpsm.add(crcle)
+geom_l := geom_r.RotZ(pi)
+geom_hor := geom_r.add(geom_l).inverse()
+geom_ver := geom_hor.RotZ(pi/2)
+
+
+
+//setgeom(geom_r.add(geom_l).inverse())
+setgeom(geom_ver)
+//saveas(geom, "geom")
+
+
+
+
+//=================================================Geometry End=======================================================================
+
+
+//================================================Parameters Begin================================================
+
+DefRegion(3, Square(115e-9))
+DefRegion(4, Rect(90e-9, 50e-9).transl(0, 32.5e-9, 0))
+DefRegion(5, Rect(90e-9, 50e-9).transl(0, -32.5e-9, 0))
+DefRegion(6, Rect(70e-9, 20e-9))
+
+
+//defRegion(1, layer(0))
+//defRegion(2, layer(1))
+
+
+Msat = 6.5e5
+alpha = 0.02
+Aex  = 1.3e-11
+Ku1 = 1e4
+anisU = vector(1, 0, 0)
+lambda       = 1.0
+Pol          = 1.0
+epsilonprime = 0.0
+RKKY := -2e-3 // 1mJ/m2
+c := 1e-9
+scale := (RKKY * c) / (2 * Aex.Average())
+//ext_scaleExchange(1, 2, scale)
+m = uniform(0.0, 1.0, 0.0)
+
+//================================================Parameters End==================================================
+
+
+//================================================Operations Begin================================================
+
+relax()
+save(m)
+
+FixedLayerPosition = FIXEDLAYER_BOTTOM
+
+// set up fixed layer polarization
+angle := 90
+px := cos(angle * pi/180)
+py := sin(angle * pi/180)
+fixedlayer = vector(px, py, 0)
+
+
+J.add(Loadfile("Single_L/J_4nm_L1_py.ovf"), -0.015)
+B_ext.add(Loadfile("Single_L/M_field_9nm_L1_py.ovf"), 1)
+
+
+
+
+
+
+
+//-------------------------------------------------------Putting High alpha at the boundaries for reduced Reflections----------------------------------------------
+
+
+
+// Gradual damping at edges
+DampingBoundaryWidth := 100e-9                 // 100 nm
+CellWidth := 2.5e-9
+iteration := 40 //int(DampingBoundaryWidth / CellWidth) Number of steps (100 nm / 2.5 nm = 40)
+
+// Function to set damping regionally
+for i := 0; i < iteration; i++ {
+    frac := i+1 / 40.0      // Linear ramp from 0 to 1
+    a := 0.02 + frac*(1.0 - 0.02)              // a from 0.01 to 1.0
+
+    //x_start_left := float64(i) * CellWidth
+    //x_end_left := float64(i+1) * CellWidth
+    DefRegion(10+i, rect(CellWidth, 1000e-9).transl(-400e-9 - CellWidth/2 - i * CellWidth, 0, 0))
+    alpha.setregion(10+i, a)
+
+    //x_start_right := 1000e-9 - x_end_left
+    //x_end_right := 1000e-9 - x_start_left
+    DefRegion(100+i, rect(CellWidth, 1000e-9).transl(400e-9 + CellWidth/2 + i * CellWidth, 0, 0))
+    alpha.setregion(100+i, a)
+}
+
+
+//------------------------------------------------------------End of Damping Code--------------------------------------------------
+
+
+
+
+
+
+
+
+
+
+tableAdd(m.region(3))
+tableAdd(m.region(4))
+tableAdd(m.region(5))
+tableAdd(m.region(6))
+// tableAdd(m.region(7))
+// tableAdd(m.region(8))
+
+tableautosave(0.005e-9)
+autosave(m, 0.01e-9)
+run(50e-9)
